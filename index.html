@@ -34,6 +34,7 @@
   .t-rest { background: #3a2a2a; color: #ff9a92; } .t-recovery { background: #2d3340; color: #9cc3ff; }
   .t-easy { background: #223528; color: #7fdca6; } .t-quality { background: #3d2a1a; color: #ffad6b; }
   .t-long { background: #2f2741; color: #c2a6ff; }
+  .t-race { background: var(--accent); color: #fff; }
   ul.why { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
   ul.why li { margin: 3px 0; }
   .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -129,8 +130,20 @@
         <option value="half">Half marathon</option>
         <option value="marathon">Marathon</option>
         <option value="cycling">Cycling endurance</option>
+        <option value="tri">Triathlon</option>
       </select>
-      <label class="f">Main sport</label>
+      <div id="triFields">
+        <label class="f">Triathlon distance</label>
+        <select id="triDist">
+          <option value="sprint">Sprint (750 m / 20 km / 5 km)</option>
+          <option value="olympic">Olympic (1.5 km / 40 km / 10 km)</option>
+          <option value="half">Half / 70.3 (1.9 km / 90 km / 21 km)</option>
+          <option value="full">Full / Ironman (3.8 km / 180 km / 42 km)</option>
+        </select>
+        <label class="f">Race date (optional)</label>
+        <input id="raceDate" type="date">
+      </div>
+      <label class="f" id="sportLabel">Main sport</label>
       <select id="sport">
         <option value="auto">Auto (from your activities)</option>
         <option value="run">Running</option>
@@ -234,11 +247,12 @@ function demoActivities() {
     else if (dow === 2) a = { name: 'Intervals 6x3min', min: 50, hr: 158, dist: 9500, wt: 3 };
     else if (dow === 4) a = { name: 'Easy run', min: 40 * build, hr: 136, dist: 7000 * build };
     else if (dow === 6 && rnd() > .3) a = { name: 'Bike spin', min: 60, hr: 128, dist: 25000, type: 'Ride' };
+    else if (dow === 3 && rnd() > .4) a = { name: 'Pool swim', min: 40, hr: null, dist: 1600, type: 'Swim' };
     else if (dow === 5 && d < 10) a = { name: 'Tempo run', min: 45, hr: 162, dist: 9000, wt: 3 };
     if (a && rnd() > .12) {
       date.setHours(7, 30);
       acts.push({ name: a.name, type: a.type || 'Run', date: date.toISOString(), time: Math.round(a.min * 60),
-        dist: a.dist, hr: a.hr + Math.round(rnd() * 6 - 3), maxhr: a.hr + 18, effort: null, elev: 40, wt: a.wt || 0 });
+        dist: a.dist, hr: a.hr ? a.hr + Math.round(rnd() * 6 - 3) : null, maxhr: a.hr ? a.hr + 18 : null, effort: null, elev: 40, wt: a.wt || 0 });
     }
   }
   return acts;
@@ -247,7 +261,8 @@ function demoActivities() {
 /* ============ analysis ============ */
 const isRun = t => /Run|Walk|Hike/.test(t) && !/Walk|Hike/.test(t) || t === 'TrailRun' || t === 'VirtualRun';
 const isRide = t => /Ride|Cycl/.test(t);
-const sportOf = t => isRun(t) ? 'run' : isRide(t) ? 'ride' : 'other';
+const isSwim = t => /Swim/.test(t);
+const sportOf = t => isSwim(t) ? 'swim' : isRun(t) ? 'run' : isRide(t) ? 'ride' : 'other';
 const dayKey = d => { const x = new Date(d); return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate(); };
 const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
@@ -258,7 +273,7 @@ function analyze(acts, cfg) {
   const restHr = 60;
 
   // load per activity (TRIMP from heart rate, else Strava relative effort, else time-based guess)
-  const sportFactor = { run: 1.0, ride: 0.75, other: 0.6 };
+  const sportFactor = { run: 1.0, ride: 0.75, swim: 0.9, other: 0.6 };
   acts.forEach(a => {
     const min = a.time / 60;
     a.sport = sportOf(a.type);
@@ -307,17 +322,38 @@ function analyze(acts, cfg) {
 
   const recent28 = within(28);
   let sport = cfg.sport;
-  if (sport === 'auto') {
+  if (cfg.goal === 'tri') sport = 'tri';
+  else if (sport === 'auto') {
     const runT = sum(recent28.filter(a => a.sport === 'run'), a => a.time), rideT = sum(recent28.filter(a => a.sport === 'ride'), a => a.time);
     sport = cfg.goal === 'cycling' ? 'ride' : (rideT > runT ? 'ride' : 'run');
   }
-  const sportActs = recent28.filter(a => a.sport === sport);
-  const typicalMin = Math.round(median(sportActs.map(a => a.time / 60)) || (sport === 'ride' ? 60 : 35));
-  const longestMin = Math.round(Math.max(0, ...sportActs.map(a => a.time / 60)));
-  const runPaces = sportActs.filter(a => a.sport === 'run' && a.dist > 1000 && !a.hard).map(a => a.time / (a.dist / 1000));
-  const easyPace = median(runPaces);
+  // per-sport stats (last 6 weeks so occasional sports like swimming still have data)
+  const recent42 = within(42), defMin = { run: 35, ride: 60, swim: 40 };
+  const per = {};
+  ['run', 'ride', 'swim'].forEach(sp => {
+    const sa = recent42.filter(a => a.sport === sp);
+    const lastA = [...acts].reverse().find(a => a.sport === sp);
+    per[sp] = {
+      n7: within(7).filter(a => a.sport === sp).length,
+      hours28: sum(recent28.filter(a => a.sport === sp), a => a.time) / 3600,
+      typicalMin: Math.round(median(sa.filter(a => !a.long).map(a => a.time / 60)) || defMin[sp]),
+      longestMin: Math.round(Math.max(0, ...sa.map(a => a.time / 60))),
+      typicalDist: median(sa.map(a => a.dist || 0)),
+      easyPace: sp === 'run' ? median(sa.filter(a => a.dist > 1000 && !a.hard).map(a => a.time / (a.dist / 1000))) : 0,
+      swimPace: sp === 'swim' ? median(sa.filter(a => a.dist > 200).map(a => a.time / (a.dist / 100))) : 0,
+      daysSince: lastA ? Math.floor((today - new Date(new Date(lastA.date).setHours(0, 0, 0, 0))) / DAY) : 99
+    };
+  });
+  const main = per[sport] || per.run;
+  const typicalMin = main.typicalMin, longestMin = main.longestMin, easyPace = per.run.easyPace;
+  // race phase
+  let race = null;
+  if (cfg.goal === 'tri' && cfg.raceDate) {
+    const rd = new Date(cfg.raceDate + 'T00:00'); const days = Math.round((rd - today) / DAY);
+    if (days >= 0) race = { days, phase: days === 0 ? 'race' : days <= 7 ? 'raceweek' : days <= 16 ? 'taper' : days <= 84 ? 'build' : 'base' };
+  }
   const activeDays28 = new Set(recent28.map(a => dayKey(a.date))).size;
-  const daysPerWeek = cfg.daysPerWeek || Math.max(3, Math.min(6, Math.round(activeDays28 / 4) || 3));
+  const daysPerWeek = cfg.daysPerWeek || Math.max(cfg.goal === 'tri' ? 5 : 3, Math.min(6, Math.round(activeDays28 / 4) || 3));
 
   const hrActs = recent28.filter(a => a.int);
   const hardShare = hrActs.length ? sum(hrActs.filter(a => a.int >= 0.82), a => a.time) / sum(hrActs, a => a.time) : null;
@@ -333,7 +369,7 @@ function analyze(acts, cfg) {
   const doneToday = byDay[dayKey(today)] ? acts.filter(a => dayKey(a.date) === dayKey(today)) : [];
 
   return { acts, maxHr, ctl, atl, tsb, ctlWeekAgo, acute, chronic, acwr, daysSince, daysSinceHard, daysSinceLong,
-    lastHard, streak, sport, typicalMin, longestMin, easyPace, daysPerWeek, hardShare, weeks, today, doneToday,
+    lastHard, streak, sport, typicalMin, longestMin, easyPace, daysPerWeek, per, race, hardShare, weeks, today, doneToday,
     yesterdayLoad: byDay[dayKey(today - DAY)] || 0, medLoad, cfg };
 }
 
@@ -346,24 +382,64 @@ function zones(A) {
   return { z2: `HR ${z(.65)}–${z(.75)}`, tempo: `HR ${z(.82)}–${z(.87)}`, hard: `HR ${z(.88)}–${z(.94)}`, rec: `HR under ${z(.68)}` };
 }
 
-function workout(type, A, opts = {}) {
-  const Z = zones(A), run = A.sport === 'run';
-  const easyMin = round5(A.typicalMin * (opts.short ? 0.75 : 1));
-  const paceHint = run && A.easyPace ? `, around ${fmtPace(A.easyPace)} or slower` : '';
-  const g = A.cfg.goal;
+// Triathlon long-session caps (minutes; swim in metres) and brick run length
+const TRI = {
+  sprint: { run: 60, ride: 90, swim: 1200, brick: 10, runGoal: '5k10k' },
+  olympic: { run: 75, ride: 120, swim: 2000, brick: 15, runGoal: '5k10k' },
+  half: { run: 110, ride: 180, swim: 2600, brick: 20, runGoal: 'half' },
+  full: { run: 150, ride: 300, swim: 3800, brick: 30, runGoal: 'marathon' }
+};
+const REST = { type: 'rest', title: 'Rest day', detail: 'No training. A 10 min walk or light stretching is fine.' };
+const fmtSwim = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
+
+function swimWorkout(type, A, opts) {
+  const P = A.per.swim, T = TRI[A.cfg.triDist] || TRI.olympic, sc = opts.scale || 1;
+  const base = P.typicalDist > 400 ? P.typicalDist : { 1200: 1200, 2000: 1800, 2600: 2200, 3800: 2800 }[T.swim];
+  const m = x => Math.max(400, Math.round(x * sc / 100) * 100);
+  const pace = P.swimPace ? ` Your recent average is about ${fmtSwim(P.swimPace)} per 100 m.` : '';
+  const wk = Math.floor(Date.now() / (7 * DAY));
+  const o = { type, sport: 'swim' };
   switch (type) {
-    case 'rest': return { type, title: 'Rest day', detail: 'No training. A 10 min walk or light stretching is fine.' };
-    case 'recovery': return { type, title: run ? 'Recovery jog or walk' : 'Recovery spin',
-      detail: `${run ? '20–30' : '30–45'} min very easy (${Z.rec}). Should feel almost too easy.` };
-    case 'easy': return { type, title: run ? 'Easy run' : 'Easy ride',
-      detail: `${easyMin} min at conversation pace (${Z.z2}${paceHint}).${run && !opts.short ? ' Optional: 4–6 relaxed 20 s strides at the end.' : ''}` };
+    case 'rest': return REST;
+    case 'recovery': return { ...o, title: 'Easy swim', detail: `${m(base * 0.6)} m relaxed, mix in some backstroke. Long, smooth strokes.` };
+    case 'easy': {
+      const total = m(base), n = Math.max(4, Math.round((total - 800) / 100));
+      return { ...o, title: 'Technique swim', detail: `${total} m: 300 warm-up · 6 × 50 drills (catch-up, fingertip drag) · <b>${n} × 100 steady</b>, 15 s rest · 200 cool-down.${pace}` };
+    }
+    case 'quality': {
+      const main = opts.openers ? '6 × 100 m at race pace, 30 s rest'
+        : ['10 × 100 m hard, 20 s rest', '5 × 200 m at race pace, 30 s rest', '3 × 400 m strong, 45 s rest', '20 × 50 m fast, 15 s rest'][wk % 4];
+      return { ...o, title: 'Swim intervals', detail: `Warm up 400 m easy → <b>${main}</b> → cool down 200 m.${pace}` };
+    }
     case 'long': {
-      const base = Math.max(A.longestMin, A.typicalMin * 1.5);
-      const target = run
-        ? Math.min(base + 10, g === 'marathon' ? 180 : g === 'half' ? 120 : g === '5k10k' ? 80 : 90)
-        : Math.min(base + 15, 240);
-      return { type, title: run ? 'Long run' : 'Long ride',
-        detail: `${round5(Math.max(target, run ? 50 : 90))} min steady and easy (${Z.z2}). Bring water${run ? '' : ' and food'}.` };
+      const dist = m(Math.min(Math.max(base * 1.3, base + 300), T.swim * 1.2));
+      return { ...o, title: 'Endurance swim', detail: `${dist} m mostly continuous at steady effort. Practise sighting (look forward every 6–8 strokes) and breathing to both sides.` };
+    }
+  }
+}
+
+function workout(type, A, opts = {}) {
+  const sp = opts.sport || (A.sport === 'tri' ? 'run' : A.sport);
+  if (type === 'rest') return REST;
+  if (sp === 'swim') return swimWorkout(type, A, opts);
+  const Z = zones(A), run = sp === 'run', P = A.per[sp], sc = opts.scale || 1;
+  const tri = A.cfg.goal === 'tri', T = TRI[A.cfg.triDist] || TRI.olympic;
+  const easyMin = round5(P.typicalMin * (opts.short ? 0.75 : 1) * sc);
+  const paceHint = run && P.easyPace ? `, around ${fmtPace(P.easyPace)} or slower` : '';
+  const g = tri ? T.runGoal : A.cfg.goal;
+  const o = { type, sport: sp };
+  switch (type) {
+    case 'recovery': return { ...o, title: run ? 'Recovery jog or walk' : 'Recovery spin',
+      detail: `${run ? '20–30' : '30–45'} min very easy (${Z.rec}). Should feel almost too easy.` };
+    case 'easy': return { ...o, title: run ? 'Easy run' : 'Easy ride',
+      detail: `${easyMin} min at conversation pace (${Z.z2}${paceHint}).${run && !opts.short && sc === 1 ? ' Optional: 4–6 relaxed 20 s strides at the end.' : ''}` };
+    case 'long': {
+      const base = Math.max(P.longestMin, P.typicalMin * 1.5);
+      const cap = tri ? T[sp] : run ? (g === 'marathon' ? 180 : g === 'half' ? 120 : g === '5k10k' ? 80 : 90) : 240;
+      const target = Math.min(base + (run ? 10 : 15), cap) * sc;
+      return { ...o, title: run ? 'Long run' : opts.brick ? 'Long ride + brick run' : 'Long ride',
+        detail: `${round5(Math.max(target, (run ? 50 : 90) * sc))} min steady and easy (${Z.z2}). Bring water${run ? '' : ' and food'}.` +
+          (opts.brick ? ` Then <b>run ${T.brick} min straight off the bike</b> at race effort, so your legs learn the switch.` : '') };
     }
     case 'quality': {
       const wk = Math.floor(Date.now() / (7 * DAY)) + (opts.alt ? 1 : 0);
@@ -375,12 +451,61 @@ function workout(type, A, opts = {}) {
       };
       const rideSessions = ['4 × 8 min threshold / 4 min easy', '5 × 4 min hard / 4 min easy', '3 × 12 min sweet spot / 5 min easy'];
       const list = run ? (runSessions[g] || runSessions.fitness) : rideSessions;
-      const main = list[wk % list.length];
-      const hard = /tempo|threshold|sweet|marathon effort/.test(main) ? Z.tempo : Z.hard;
-      return { type, title: run ? 'Quality session' : 'Interval ride',
-        detail: `Warm up 15 min easy → <b>${main}</b> (${hard}) → cool down 10 min.` };
+      const main = opts.openers ? '4 × 2 min at race effort / 2 min easy' : list[wk % list.length];
+      const hard = /tempo|threshold|sweet|marathon effort|race effort/.test(main) ? Z.tempo : Z.hard;
+      return { ...o, title: opts.openers ? (run ? 'Race-pace openers' : 'Race-pace openers (bike)') : run ? 'Quality session' : 'Interval ride',
+        detail: `Warm up 15 min easy → <b>${main}</b> (${hard}) → cool down 10 min.${opts.openers ? ' Short and sharp: stay fast without getting tired.' : ''}` };
     }
   }
+}
+
+/* ============ triathlon week ============ */
+// [sport, type] per weekday (0 = Sunday), by training days per week
+const TRI_WEEK = {
+  7: { 1: ['swim', 'easy'], 2: ['run', 'quality'], 3: ['swim', 'easy'], 4: ['ride', 'quality'], 5: ['swim', 'quality'], 6: ['ride', 'long'], 0: ['run', 'long'] },
+  6: { 1: ['rest'], 2: ['run', 'quality'], 3: ['swim', 'easy'], 4: ['ride', 'quality'], 5: ['swim', 'quality'], 6: ['ride', 'long'], 0: ['run', 'long'] },
+  5: { 1: ['rest'], 2: ['run', 'quality'], 3: ['swim', 'quality'], 4: ['ride', 'easy'], 5: ['rest'], 6: ['ride', 'long'], 0: ['run', 'long'] },
+  4: { 1: ['rest'], 2: ['swim', 'quality'], 3: ['rest'], 4: ['run', 'quality'], 5: ['rest'], 6: ['ride', 'long'], 0: ['run', 'easy'] },
+  3: { 1: ['rest'], 2: ['swim', 'easy'], 3: ['rest'], 4: ['run', 'quality'], 5: ['rest'], 6: ['ride', 'long'], 0: ['rest'] }
+};
+const PHASE_NAME = { base: 'Base phase', build: 'Build phase', taper: 'Taper', raceweek: 'Race week', race: 'Race day' };
+const phaseFor = r => r === null ? null : r <= 7 ? 'raceweek' : r <= 16 ? 'taper' : r <= 84 ? 'build' : 'base';
+
+function triDay(A, i) {
+  const dow = new Date(Date.now() + i * DAY).getDay();
+  const [sport, type] = TRI_WEEK[Math.max(3, Math.min(7, A.daysPerWeek))][dow];
+  const r = A.race ? A.race.days - i : null;
+  if (r === 0) return { type: 'race', title: 'RACE DAY 🏁', detail: 'Eat a familiar breakfast 3 h before. Start the swim calm, ride at a steady effort, and save something for the run. Enjoy it!' };
+  if (r === 1) return { type: 'recovery', sport: 'ride', title: 'Pre-race shakeout', detail: '20 min easy spin with 3 × 30 s at race effort, then a 10 min easy jog. Check your gear and pack your bag.' };
+  if (r === 2) return REST;
+  if (r !== null && r < 0) return r === -1 ? REST : workout('recovery', A, { sport: 'swim' });
+  if (sport === 'rest') return REST;
+  const phase = phaseFor(r), opts = { sport };
+  let t = type;
+  if (phase === 'taper' || phase === 'raceweek') {
+    opts.scale = phase === 'raceweek' ? 0.5 : 0.65;
+    if (type === 'quality') opts.openers = true;
+    if (phase === 'raceweek' && type === 'long') t = 'easy';
+  }
+  if (t === 'long' && sport === 'ride' && phase !== 'base' && phase !== 'raceweek') opts.brick = true;
+  return workout(t, A, opts);
+}
+
+function triToday(A, rules) {
+  const plan = triDay(A, 0);
+  if (A.doneToday.length || plan.type === 'race') return A.doneToday.length ? rules : { ...plan, why: ['Today is the day. Trust your training.'] };
+  const why = [];
+  if (rules.cap === 'rest' && plan.type !== 'rest') return { ...REST, why: [...rules.why, 'Your triathlon plan had a ' + plan.sport + ' session today. Skip it. Resting now is better for the race.'] };
+  if (rules.cap === 'easy' && (plan.type === 'quality' || plan.type === 'long'))
+    return { ...workout('easy', A, { sport: plan.sport, short: true }), why: [...rules.why, `Your plan had a harder ${plan.sport} session. Made it easy today.`] };
+  if (plan.type === 'rest') why.push('Planned rest day. Recovery is part of the plan.');
+  else {
+    const label = { swim: 'Swim', ride: 'Bike', run: 'Run' }[plan.sport];
+    why.push(`${label} day in your triathlon week${A.race ? ` (${PHASE_NAME[phaseFor(A.race.days)].toLowerCase()})` : ''}.`);
+    if (plan.sport && A.per[plan.sport].daysSince >= 7) why.push(`You haven't done a ${label.toLowerCase()} in ${A.per[plan.sport].daysSince === 99 ? 'a long time' : A.per[plan.sport].daysSince + ' days'}. Don't skip this one.`);
+    if (rules.cap === 'easy') why.push(...rules.why);
+  }
+  return { ...plan, why };
 }
 
 function recommend(A) {
@@ -393,28 +518,28 @@ function recommend(A) {
   }
   if (A.acts.length < 3) {
     why.push('Not much recent data yet. Starting gently.');
-    return { ...workout('easy', A, { short: true }), why };
+    return { ...workout('easy', A, { short: true }), why, cap: 'easy' };
   }
   if (A.tsb < -30 || (A.acwr && A.acwr > 1.5)) {
     if (A.acwr > 1.5) why.push(`Your last 7 days were ${Math.round((A.acwr - 1) * 100)}% above your usual load. That's when injuries happen.`);
     if (A.tsb < -30) why.push('Fatigue is far above fitness. You need to absorb the training.');
-    return { ...workout('rest', A), why };
+    return { ...workout('rest', A), why, cap: 'rest' };
   }
   if (A.streak >= 6) {
     why.push(`${A.streak} days in a row. Your body adapts on rest days, not training days.`);
-    return { ...workout('rest', A), why };
+    return { ...workout('rest', A), why, cap: 'rest' };
   }
   if (A.yesterdayLoad > A.medLoad * 1.6 || A.daysSinceHard === 1) {
     why.push('Yesterday was a hard or big day. Keep today easy so the next hard session counts.');
-    return { ...workout(A.tsb < -15 ? 'recovery' : 'easy', A, { short: true }), why };
+    return { ...workout(A.tsb < -15 ? 'recovery' : 'easy', A, { short: true }), why, cap: 'easy' };
   }
   if (A.tsb < -18 || (A.acwr && A.acwr > 1.3)) {
     why.push('You\'re carrying fatigue. An easy day keeps fitness building without digging a hole.');
-    return { ...workout('recovery', A), why };
+    return { ...workout('recovery', A), why, cap: 'easy' };
   }
   if (A.daysSince >= 4) {
     why.push(`${A.daysSince} days since your last session. Ease back in before going hard.`);
-    return { ...workout('easy', A, { short: true }), why };
+    return { ...workout('easy', A, { short: true }), why, cap: 'easy' };
   }
   const dow = new Date().getDay();
   const weekend = dow === 0 || dow === 6;
@@ -465,6 +590,19 @@ function weekPlan(A, todayRec) {
 function insights(A) {
   const out = [];
   const w = A.weeks, thisW = w[7].hours, prev4 = (w[3].hours + w[4].hours + w[5].hours + w[6].hours) / 4;
+  if (A.cfg.goal === 'tri') {
+    const P = A.per, tot = P.swim.hours28 + P.ride.hours28 + P.run.hours28;
+    if (tot > 0) {
+      const pc = sp => Math.round(P[sp].hours28 / tot * 100);
+      out.push(['blue', `Last 4 weeks: 🏊 ${pc('swim')}% · 🚴 ${pc('ride')}% · 🏃 ${pc('run')}% of your time. A good triathlon mix is roughly 20 / 45 / 35.`]);
+      if (pc('swim') < 12) out.push(['warn', 'Swimming is your smallest share. Technique improves fastest with frequent swims, so aim for at least 2 a week.']);
+      if (pc('ride') < 30) out.push(['warn', 'The bike is the longest part of a triathlon. Build more riding time.']);
+    }
+    ['swim', 'ride', 'run'].forEach(sp => {
+      const d = P[sp].daysSince, name = { swim: 'swim', ride: 'ride', run: 'run' }[sp];
+      if (d >= 10) out.push(['bad', d === 99 ? `No ${name} found in the last 4 months. Is it logged on Strava?` : `No ${name} for ${d} days. All three sports need regular practice.`]);
+    });
+  }
   const fitTrend = A.ctl - A.ctlWeekAgo;
   if (fitTrend > 0.5) out.push(['good', `Fitness is rising (+${fitTrend.toFixed(1)} this week). Keep it steady.`]);
   else if (fitTrend < -1) out.push(['warn', 'Fitness is dropping. Fine if you\'re resting on purpose; otherwise add an easy session.']);
@@ -481,15 +619,20 @@ function insights(A) {
 }
 
 /* ============ render ============ */
-const TYPE_LABEL = { rest: 'Rest', recovery: 'Recovery', easy: 'Easy', quality: 'Hard', long: 'Long' };
+const TYPE_LABEL = { rest: 'Rest', recovery: 'Recovery', easy: 'Easy', quality: 'Hard', long: 'Long', race: 'Race' };
+const ICON = { swim: '🏊 ', ride: '🚴 ', run: '🏃 ' };
+const TRI_NAME = { sprint: 'Sprint triathlon', olympic: 'Olympic triathlon', half: 'Half-distance triathlon', full: 'Full-distance triathlon' };
 const fmtDur = s => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; };
 
 function render(A) {
-  const rec = recommend(A);
+  const tri = A.cfg.goal === 'tri';
+  const rules = recommend(A);
+  const rec = tri ? triToday(A, rules) : rules;
+  const raceLine = tri ? `<p class="muted" style="margin:0 0 8px">🏁 ${TRI_NAME[A.cfg.triDist]}${A.race ? ` in <b>${A.race.days} day${A.race.days === 1 ? '' : 's'}</b> · ${PHASE_NAME[phaseFor(A.race.days)]}` : ' · set your race date in ⚙ for a phased plan'}</p>` : '';
   $('todayCard').innerHTML = `
-    <p class="label">Today</p>
+    ${raceLine}<p class="label">Today</p>
     <span class="pill t-${rec.type}">${TYPE_LABEL[rec.type]}</span>
-    <div class="today-title">${rec.title}</div>
+    <div class="today-title">${ICON[rec.sport] || ''}${rec.title}</div>
     <p class="today-detail">${rec.detail}</p>
     <ul class="why">${rec.why.map(w => `<li>${w}</li>`).join('')}</ul>`;
 
@@ -500,10 +643,12 @@ function render(A) {
     <div class="metric"><small>Form</small><b>${Math.round(A.tsb)}</b><div class="sub" style="color:${formTxt[1]}">${formTxt[0]}</div></div>
     <div class="metric"><small>Load ramp</small><b>${A.acwr ? A.acwr.toFixed(2) : '—'}</b><div class="sub" style="color:${acwrTxt[1]}">${acwrTxt[0]}</div></div>`;
 
-  $('plan').innerHTML = weekPlan(A, rec).map((p, i) => `
+  const plan = tri ? [rec, ...[1, 2, 3, 4, 5, 6].map(i => ({ day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.now() + i * DAY).getDay()], ...triDay(A, i) }))] : weekPlan(A, rec);
+  plan[0].day = 'Today';
+  $('plan').innerHTML = plan.map((p, i) => `
     <div class="plan-row">
       <div class="plan-day ${i === 0 ? 'today' : ''}">${p.day}</div>
-      <div class="plan-body"><b>${i === 0 ? p.title : p.title}</b><span class="muted">${p.detail}</span></div>
+      <div class="plan-body"><b>${ICON[p.sport] || ''}${p.title}</b><span class="muted">${p.detail}</span></div>
       <span class="pill t-${p.type}">${TYPE_LABEL[p.type]}</span>
     </div>`).join('');
 
@@ -526,8 +671,15 @@ function render(A) {
 
 /* ============ app flow ============ */
 function cfg() {
-  return { goal: S.get('goal', 'fitness'), sport: S.get('sport', 'auto'), maxHr: +S.get('maxHr', 0) || 0, daysPerWeek: +S.get('daysPerWeek', 0) || 0 };
+  return { goal: S.get('goal', 'fitness'), sport: S.get('sport', 'auto'), maxHr: +S.get('maxHr', 0) || 0, daysPerWeek: +S.get('daysPerWeek', 0) || 0,
+    triDist: S.get('triDist', 'olympic'), raceDate: S.get('raceDate', '') };
 }
+function syncTriFields() {
+  const tri = $('goal').value === 'tri';
+  $('triFields').classList.toggle('hidden', !tri);
+  $('sport').classList.toggle('hidden', tri); $('sportLabel').classList.toggle('hidden', tri);
+}
+$('goal').onchange = syncTriFields;
 function show(id) { ['setup', 'settings', 'dash', 'codeScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 
 async function load(force = false) {
@@ -598,12 +750,15 @@ $('settingsBtn').onclick = () => {
   if (!$('settings').classList.contains('hidden')) return load();
   $('goal').value = S.get('goal', 'fitness'); $('sport').value = S.get('sport', 'auto');
   $('maxHr').value = S.get('maxHr', '') || ''; $('daysPerWeek').value = S.get('daysPerWeek', '') || '';
+  $('triDist').value = S.get('triDist', 'olympic'); $('raceDate').value = S.get('raceDate', '');
+  syncTriFields();
   $('logoutBtn').textContent = S.get('token') ? 'Disconnect Strava' : 'Connect Strava';
   show('settings');
 };
 $('saveSettings').onclick = () => {
   S.set('goal', $('goal').value); S.set('sport', $('sport').value);
   S.set('maxHr', $('maxHr').value.trim()); S.set('daysPerWeek', $('daysPerWeek').value.trim());
+  S.set('triDist', $('triDist').value); S.set('raceDate', $('raceDate').value);
   load();
 };
 $('logoutBtn').onclick = () => { ['token', 'acts', 'fetchedAt', 'demo'].forEach(S.del); show('setup'); };
