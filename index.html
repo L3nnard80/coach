@@ -542,7 +542,7 @@ $('connectBtn').onclick = () => {
   const id = $('clientId').value.trim(), sec = $('clientSecret').value.trim();
   if (!id || !sec) { $('setupErr').textContent = 'Enter both Client ID and Client Secret.'; return; }
   S.set('clientId', id); S.set('clientSecret', sec);
-  location.href = 'https://www.strava.com/oauth/mobile/authorize?' + new URLSearchParams({
+  location.href = 'https://www.strava.com/oauth/authorize?' + new URLSearchParams({
     client_id: id, redirect_uri: redirectUri, response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all'
   });
 };
