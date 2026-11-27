@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coach">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Coach</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1b2027; --card2: #232a33; --text: #eef1f4; --muted: #8b96a3;
+    --line: #2c343e; --accent: #fc5200; --good: #3fb67a; --warn: #e8b13a; --bad: #e5534b; --blue: #4a9eff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 520px; margin: 0 auto; padding: 16px 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 16px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  header h1 span { color: var(--accent); }
+  .icon-btn { background: none; border: 0; color: var(--muted); font-size: 22px; padding: 6px; cursor: pointer; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .8px; }
+  .today-title { font-size: 26px; font-weight: 700; margin: 2px 0 6px; }
+  .today-detail { font-size: 17px; margin: 0 0 12px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
+  .t-rest { background: #3a2a2a; color: #ff9a92; } .t-recovery { background: #2d3340; color: #9cc3ff; }
+  .t-easy { background: #223528; color: #7fdca6; } .t-quality { background: #3d2a1a; color: #ffad6b; }
+  .t-long { background: #2f2741; color: #c2a6ff; }
+  ul.why { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  ul.why li { margin: 3px 0; }
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .metric { background: var(--card2); border-radius: 12px; padding: 10px; }
+  .metric b { display: block; font-size: 22px; }
+  .metric small { color: var(--muted); font-size: 12px; }
+  .metric .sub { font-size: 12px; margin-top: 2px; }
+  .plan-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .plan-row:first-of-type { border-top: 0; }
+  .plan-day { width: 44px; font-weight: 700; color: var(--muted); font-size: 14px; }
+  .plan-day.today { color: var(--accent); }
+  .plan-body { flex: 1; font-size: 14px; }
+  .plan-body b { display: block; font-size: 15px; }
+  .insight { display: flex; gap: 10px; padding: 8px 0; font-size: 15px; }
+  .insight .dot { flex: 0 0 8px; height: 8px; margin-top: 8px; border-radius: 50%; }
+  .act { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .act:first-of-type { border-top: 0; }
+  .act .n { font-weight: 600; } .act .m { color: var(--muted); font-size: 13px; }
+  .act .l { text-align: right; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .btn { display: block; width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 10px; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: var(--card2); color: var(--text); }
+  label.f { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 4px; }
+  input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: 16px; }
+  ol.steps { padding-left: 20px; font-size: 15px; } ol.steps li { margin: 6px 0; }
+  code { background: var(--card2); padding: 1px 6px; border-radius: 6px; font-size: 14px; word-break: break-all; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .err { color: var(--bad); font-size: 14px; }
+  .hidden { display: none !important; }
+  svg text { fill: var(--muted); font-size: 10px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Coach <span>●</span></h1>
+    <div>
+      <button class="icon-btn" id="refreshBtn" title="Refresh">⟳</button>
+      <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <!-- SETUP -->
+  <section id="setup" class="hidden">
+    <div class="card">
+      <h2>Connect Strava</h2>
+      <p class="muted">One-time setup, about 2 minutes. Your keys stay on this phone only.</p>
+      <ol class="steps">
+        <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and create an app (any name and website).</li>
+        <li>Set <b>Authorization Callback Domain</b> to: <code id="cbDomain"></code></li>
+        <li>Copy the <b>Client ID</b> and <b>Client Secret</b> below.</li>
+      </ol>
+      <label class="f">Client ID</label>
+      <input id="clientId" inputmode="numeric" autocomplete="off">
+      <label class="f">Client Secret</label>
+      <input id="clientSecret" autocomplete="off">
+      <button class="btn btn-primary" id="connectBtn">Connect with Strava</button>
+      <button class="btn btn-ghost" id="demoBtn">Try with demo data</button>
+      <p class="err" id="setupErr"></p>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings" class="hidden">
+    <div class="card">
+      <h2>Settings</h2>
+      <label class="f">Goal</label>
+      <select id="goal">
+        <option value="fitness">General fitness</option>
+        <option value="5k10k">5K / 10K race</option>
+        <option value="half">Half marathon</option>
+        <option value="marathon">Marathon</option>
+        <option value="cycling">Cycling endurance</option>
+      </select>
+      <label class="f">Main sport</label>
+      <select id="sport">
+        <option value="auto">Auto (from your activities)</option>
+        <option value="run">Running</option>
+        <option value="ride">Cycling</option>
+      </select>
+      <label class="f">Max heart rate (leave empty to estimate)</label>
+      <input id="maxHr" inputmode="numeric" placeholder="e.g. 190">
+      <label class="f">Training days per week (leave empty to use your history)</label>
+      <input id="daysPerWeek" inputmode="numeric" placeholder="e.g. 4">
+      <button class="btn btn-primary" id="saveSettings">Save</button>
+      <button class="btn btn-ghost" id="logoutBtn">Disconnect Strava</button>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="dash" class="hidden">
+    <p class="muted" id="status"></p>
+    <div class="card" id="todayCard"></div>
+    <div class="card">
+      <h2>Your body right now</h2>
+      <div class="metrics" id="metrics"></div>
+    </div>
+    <div class="card">
+      <h2>Next 7 days</h2>
+      <div id="plan"></div>
+    </div>
+    <div class="card">
+      <h2>Coach notes</h2>
+      <div id="insights"></div>
+    </div>
+    <div class="card">
+      <h2>Weekly volume (hours)</h2>
+      <div id="chart"></div>
+    </div>
+    <div class="card">
+      <h2>Recent activities</h2>
+      <div id="acts"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* ============ storage ============ */
+const S = {
+  get(k, d = null) { try { const v = localStorage.getItem('coach.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem('coach.' + k, JSON.stringify(v)); },
+  del(k) { localStorage.removeItem('coach.' + k); }
+};
+const $ = id => document.getElementById(id);
+const DAY = 86400000;
+const redirectUri = location.origin + location.pathname;
+
+/* ============ Strava API ============ */
+async function tokenRequest(params) {
+  const body = new URLSearchParams({ client_id: S.get('clientId'), client_secret: S.get('clientSecret'), ...params });
+  const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', body });
+  if (!r.ok) throw new Error('Strava login failed (' + r.status + '). Check Client ID / Secret.');
+  const t = await r.json();
+  S.set('token', { access: t.access_token, refresh: t.refresh_token, expires: t.expires_at });
+  return t.access_token;
+}
+async function accessToken() {
+  const t = S.get('token');
+  if (!t) throw new Error('Not connected');
+  if (t.expires * 1000 > Date.now() + 60000) return t.access;
+  return tokenRequest({ grant_type: 'refresh_token', refresh_token: t.refresh });
+}
+async function fetchActivities(days = 120) {
+  const token = await accessToken();
+  const after = Math.floor((Date.now() - days * DAY) / 1000);
+  let page = 1, all = [];
+  while (page < 6) {
+    const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${after}&per_page=200&page=${page}`,
+      { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 429) throw new Error('Strava rate limit hit. Try again in 15 minutes.');
+    if (!r.ok) throw new Error('Could not load activities (' + r.status + ').');
+    const batch = await r.json();
+    all = all.concat(batch);
+    if (batch.length < 200) break;
+    page++;
+  }
+  return all.map(a => ({
+    name: a.name, type: a.sport_type || a.type, date: a.start_date_local,
+    time: a.moving_time, dist: a.distance, hr: a.average_heartrate || null, maxhr: a.max_heartrate || null,
+    effort: a.suffer_score || null, elev: a.total_elevation_gain || 0, wt: a.workout_type || 0
+  }));
+}
+
+/* ============ demo data ============ */
+function demoActivities() {
+  const acts = [], now = new Date();
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let d = 100; d >= 1; d--) {
+    const date = new Date(now - d * DAY); const dow = date.getDay();
+    const build = 1 + (100 - d) / 250;
+    let a = null;
+    if (dow === 0) a = { name: 'Long run', min: 75 * build, hr: 142, dist: 13000 * build };
+    else if (dow === 2) a = { name: 'Intervals 6x3min', min: 50, hr: 158, dist: 9500, wt: 3 };
+    else if (dow === 4) a = { name: 'Easy run', min: 40 * build, hr: 136, dist: 7000 * build };
+    else if (dow === 6 && rnd() > .3) a = { name: 'Bike spin', min: 60, hr: 128, dist: 25000, type: 'Ride' };
+    else if (dow === 5 && d < 10) a = { name: 'Tempo run', min: 45, hr: 162, dist: 9000, wt: 3 };
+    if (a && rnd() > .12) {
+      date.setHours(7, 30);
+      acts.push({ name: a.name, type: a.type || 'Run', date: date.toISOString(), time: Math.round(a.min * 60),
+        dist: a.dist, hr: a.hr + Math.round(rnd() * 6 - 3), maxhr: a.hr + 18, effort: null, elev: 40, wt: a.wt || 0 });
+    }
+  }
+  return acts;
+}
+
+/* ============ analysis ============ */
+const isRun = t => /Run|Walk|Hike/.test(t) && !/Walk|Hike/.test(t) || t === 'TrailRun' || t === 'VirtualRun';
+const isRide = t => /Ride|Cycl/.test(t);
+const sportOf = t => isRun(t) ? 'run' : isRide(t) ? 'ride' : 'other';
+const dayKey = d => { const x = new Date(d); return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate(); };
+const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+
+function analyze(acts, cfg) {
+  acts = acts.filter(a => a.time > 300).sort((a, b) => new Date(a.date) - new Date(b.date));
+  const obsMax = Math.max(0, ...acts.map(a => a.maxhr || 0));
+  const maxHr = cfg.maxHr || (obsMax > 150 ? obsMax : 190);
+  const restHr = 60;
+
+  // load per activity (TRIMP from heart rate, else Strava relative effort, else time-based guess)
+  const sportFactor = { run: 1.0, ride: 0.75, other: 0.6 };
+  acts.forEach(a => {
+    const min = a.time / 60;
+    a.sport = sportOf(a.type);
+    if (a.hr) {
+      const x = Math.min(1, Math.max(0, (a.hr - restHr) / (maxHr - restHr)));
+      a.load = min * x * 0.64 * Math.exp(1.92 * x);
+      a.int = a.hr / maxHr;
+    } else if (a.effort) { a.load = a.effort; a.int = null; }
+    else { a.load = min * sportFactor[a.sport] * 0.9; a.int = null; }
+  });
+  const medLoad = median(acts.map(a => a.load));
+  acts.forEach(a => {
+    a.hard = (a.int && a.int >= 0.82) || a.wt === 1 || a.wt === 3 || a.wt === 11 || a.wt === 12 ||
+      /interval|tempo|threshold|race|vo2|fartlek|hill|repeats|\dx\d/i.test(a.name) || a.load > medLoad * 1.8;
+    a.long = a.wt === 2 || /long/i.test(a.name);
+  });
+
+  // daily load series -> fitness (CTL 42d), fatigue (ATL 7d), form (TSB)
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const start = acts.length ? new Date(acts[0].date) : new Date(today - 42 * DAY); start.setHours(0, 0, 0, 0);
+  const byDay = {}; acts.forEach(a => { const k = dayKey(a.date); byDay[k] = (byDay[k] || 0) + a.load; });
+  let ctl = 0, atl = 0; const series = [];
+  for (let t = start.getTime(); t <= today.getTime(); t += DAY) {
+    const L = byDay[dayKey(t)] || 0;
+    ctl += (L - ctl) / 42; atl += (L - atl) / 7;
+    series.push({ t, L, ctl, atl });
+  }
+  const tsb = ctl - atl;
+  const ctlWeekAgo = series.length > 7 ? series[series.length - 8].ctl : 0;
+
+  const within = days => acts.filter(a => new Date(a.date) >= today - (days - 1) * DAY);
+  const sum = (arr, f) => arr.reduce((s, a) => s + f(a), 0);
+  const acute = sum(within(7), a => a.load), chronic = sum(within(28), a => a.load) / 4;
+  const acwr = chronic > 0 ? acute / chronic : null;
+
+  const last = acts[acts.length - 1];
+  const daysSince = last ? Math.floor((today - new Date(new Date(last.date).setHours(0, 0, 0, 0))) / DAY) : 99;
+  const lastHard = [...acts].reverse().find(a => a.hard);
+  const daysSinceHard = lastHard ? Math.floor((today - new Date(new Date(lastHard.date).setHours(0, 0, 0, 0))) / DAY) : 99;
+  const lastLong = [...acts].reverse().find(a => a.long || a.time >= 1.4 * median(within(28).filter(x => x.sport === a.sport).map(x => x.time)));
+  const daysSinceLong = lastLong ? Math.floor((today - new Date(new Date(lastLong.date).setHours(0, 0, 0, 0))) / DAY) : 99;
+
+  // consecutive training days up to yesterday/today
+  let streak = 0;
+  for (let i = 0; i < 14; i++) { if (byDay[dayKey(today - i * DAY)]) streak++; else if (i > 0) break; }
+
+  const recent28 = within(28);
+  let sport = cfg.sport;
+  if (sport === 'auto') {
+    const runT = sum(recent28.filter(a => a.sport === 'run'), a => a.time), rideT = sum(recent28.filter(a => a.sport === 'ride'), a => a.time);
+    sport = cfg.goal === 'cycling' ? 'ride' : (rideT > runT ? 'ride' : 'run');
+  }
+  const sportActs = recent28.filter(a => a.sport === sport);
+  const typicalMin = Math.round(median(sportActs.map(a => a.time / 60)) || (sport === 'ride' ? 60 : 35));
+  const longestMin = Math.round(Math.max(0, ...sportActs.map(a => a.time / 60)));
+  const runPaces = sportActs.filter(a => a.sport === 'run' && a.dist > 1000 && !a.hard).map(a => a.time / (a.dist / 1000));
+  const easyPace = median(runPaces);
+  const activeDays28 = new Set(recent28.map(a => dayKey(a.date))).size;
+  const daysPerWeek = cfg.daysPerWeek || Math.max(3, Math.min(6, Math.round(activeDays28 / 4) || 3));
+
+  const hrActs = recent28.filter(a => a.int);
+  const hardShare = hrActs.length ? sum(hrActs.filter(a => a.int >= 0.82), a => a.time) / sum(hrActs, a => a.time) : null;
+
+  // weekly hours, last 8 weeks (Mon-based)
+  const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const weeks = [];
+  for (let w = 7; w >= 0; w--) {
+    const ws = monday - w * 7 * DAY, we = ws + 7 * DAY;
+    const wa = acts.filter(a => { const t = new Date(a.date).getTime(); return t >= ws && t < we; });
+    weeks.push({ start: new Date(ws), hours: sum(wa, a => a.time) / 3600, n: wa.length });
+  }
+  const doneToday = byDay[dayKey(today)] ? acts.filter(a => dayKey(a.date) === dayKey(today)) : [];
+
+  return { acts, maxHr, ctl, atl, tsb, ctlWeekAgo, acute, chronic, acwr, daysSince, daysSinceHard, daysSinceLong,
+    lastHard, streak, sport, typicalMin, longestMin, easyPace, daysPerWeek, hardShare, weeks, today, doneToday,
+    yesterdayLoad: byDay[dayKey(today - DAY)] || 0, medLoad, cfg };
+}
+
+/* ============ coaching rules ============ */
+const fmtPace = s => s ? Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0') + '/km' : '';
+const round5 = m => Math.max(15, Math.round(m / 5) * 5);
+
+function zones(A) {
+  const z = p => Math.round(A.maxHr * p);
+  return { z2: `HR ${z(.65)}–${z(.75)}`, tempo: `HR ${z(.82)}–${z(.87)}`, hard: `HR ${z(.88)}–${z(.94)}`, rec: `HR under ${z(.68)}` };
+}
+
+function workout(type, A, opts = {}) {
+  const Z = zones(A), run = A.sport === 'run';
+  const easyMin = round5(A.typicalMin * (opts.short ? 0.75 : 1));
+  const paceHint = run && A.easyPace ? `, around ${fmtPace(A.easyPace)} or slower` : '';
+  const g = A.cfg.goal;
+  switch (type) {
+    case 'rest': return { type, title: 'Rest day', detail: 'No training. A 10 min walk or light stretching is fine.' };
+    case 'recovery': return { type, title: run ? 'Recovery jog or walk' : 'Recovery spin',
+      detail: `${run ? '20–30' : '30–45'} min very easy (${Z.rec}). Should feel almost too easy.` };
+    case 'easy': return { type, title: run ? 'Easy run' : 'Easy ride',
+      detail: `${easyMin} min at conversation pace (${Z.z2}${paceHint}).${run && !opts.short ? ' Optional: 4–6 relaxed 20 s strides at the end.' : ''}` };
+    case 'long': {
+      const base = Math.max(A.longestMin, A.typicalMin * 1.5);
+      const target = run
+        ? Math.min(base + 10, g === 'marathon' ? 180 : g === 'half' ? 120 : g === '5k10k' ? 80 : 90)
+        : Math.min(base + 15, 240);
+      return { type, title: run ? 'Long run' : 'Long ride',
+        detail: `${round5(Math.max(target, run ? 50 : 90))} min steady and easy (${Z.z2}). Bring water${run ? '' : ' and food'}.` };
+    }
+    case 'quality': {
+      const wk = Math.floor(Date.now() / (7 * DAY)) + (opts.alt ? 1 : 0);
+      const runSessions = {
+        '5k10k': ['6 × 3 min hard / 2 min jog', '10 × 400 m fast / 200 m jog', '3 × 8 min tempo / 2 min jog'],
+        half: ['3 × 10 min tempo / 2 min jog', '5 × 4 min hard / 2 min jog', '20 min continuous tempo'],
+        marathon: ['2 × 15 min at threshold / 3 min jog', '30 min at goal marathon effort', '5 × 5 min hard / 2 min jog'],
+        fitness: ['8 × 1 min fast / 1 min easy', '3 × 8 min tempo / 2 min easy', '8 × 45 s hill sprints, walk down']
+      };
+      const rideSessions = ['4 × 8 min threshold / 4 min easy', '5 × 4 min hard / 4 min easy', '3 × 12 min sweet spot / 5 min easy'];
+      const list = run ? (runSessions[g] || runSessions.fitness) : rideSessions;
+      const main = list[wk % list.length];
+      const hard = /tempo|threshold|sweet|marathon effort/.test(main) ? Z.tempo : Z.hard;
+      return { type, title: run ? 'Quality session' : 'Interval ride',
+        detail: `Warm up 15 min easy → <b>${main}</b> (${hard}) → cool down 10 min.` };
+    }
+  }
+}
+
+function recommend(A) {
+  const why = [];
+  const hardToday = A.doneToday.some(a => a.hard || a.load > A.medLoad * 1.3);
+  if (A.doneToday.length) {
+    why.push(`You already trained today (${A.doneToday.map(a => a.name).join(', ')}).`);
+    why.push('Rest, eat well and sleep. Tomorrow\'s plan is below.');
+    return { ...workout('rest', A), title: 'Done for today ✓', detail: hardToday ? 'Good work. Recover now: food, water, sleep.' : 'Nice. Nothing else needed today.', why };
+  }
+  if (A.acts.length < 3) {
+    why.push('Not much recent data yet. Starting gently.');
+    return { ...workout('easy', A, { short: true }), why };
+  }
+  if (A.tsb < -30 || (A.acwr && A.acwr > 1.5)) {
+    if (A.acwr > 1.5) why.push(`Your last 7 days were ${Math.round((A.acwr - 1) * 100)}% above your usual load. That's when injuries happen.`);
+    if (A.tsb < -30) why.push('Fatigue is far above fitness. You need to absorb the training.');
+    return { ...workout('rest', A), why };
+  }
+  if (A.streak >= 6) {
+    why.push(`${A.streak} days in a row. Your body adapts on rest days, not training days.`);
+    return { ...workout('rest', A), why };
+  }
+  if (A.yesterdayLoad > A.medLoad * 1.6 || A.daysSinceHard === 1) {
+    why.push('Yesterday was a hard or big day. Keep today easy so the next hard session counts.');
+    return { ...workout(A.tsb < -15 ? 'recovery' : 'easy', A, { short: true }), why };
+  }
+  if (A.tsb < -18 || (A.acwr && A.acwr > 1.3)) {
+    why.push('You\'re carrying fatigue. An easy day keeps fitness building without digging a hole.');
+    return { ...workout('recovery', A), why };
+  }
+  if (A.daysSince >= 4) {
+    why.push(`${A.daysSince} days since your last session. Ease back in before going hard.`);
+    return { ...workout('easy', A, { short: true }), why };
+  }
+  const dow = new Date().getDay();
+  const weekend = dow === 0 || dow === 6;
+  if (weekend && A.daysSinceLong >= 6 && A.daysSinceHard >= 2) {
+    why.push('No long session this week yet. This builds your endurance base.');
+    return { ...workout('long', A), why };
+  }
+  if (A.daysSinceHard >= 3 && A.tsb > -12) {
+    why.push(`${A.daysSinceHard === 99 ? 'No' : A.daysSinceHard + ' days since your last'} hard session${A.daysSinceHard === 99 ? 's recently' : ''}, and you're fresh enough for one.`);
+    if (A.hardShare !== null && A.hardShare > 0.3) return { ...workout('easy', A), why: ['Over 30% of your time lately is hard. Most training should be easy.'] };
+    return { ...workout('quality', A), why };
+  }
+  why.push('Building aerobic base. Easy volume is what makes the hard days work.');
+  return { ...workout('easy', A), why };
+}
+
+function weekPlan(A, todayRec) {
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const plan = [];
+  const isHard = t => t === 'quality' || t === 'long';
+  let sessions = todayRec.type === 'rest' ? 0 : 1;
+  const target = A.daysPerWeek, quality = A.cfg.goal === 'fitness' ? 1 : 2;
+  let qCount = todayRec.type === 'quality' ? 1 : 0, longDone = todayRec.type === 'long';
+  let lastHardIdx = isHard(todayRec.type) ? 0 : (A.daysSinceHard <= 1 ? -A.daysSinceHard : -9);
+  let restsLeft = 7 - target - (todayRec.type === 'rest' ? 1 : 0);
+  plan.push({ day: 'Today', ...todayRec });
+  const longDay = A.cfg.longDay ?? 0; // Sunday
+  for (let i = 1; i < 7; i++) {
+    const d = new Date(Date.now() + i * DAY), dow = d.getDay();
+    const prev = plan[i - 1].type;
+    let t;
+    const daysLeft = 7 - i;
+    if (dow === longDay && !longDone && i - lastHardIdx >= 2) t = 'long';
+    else if (isHard(prev) && restsLeft > 0) t = 'rest';
+    else if (isHard(prev)) t = 'recovery';
+    else if (qCount < quality && i - lastHardIdx >= 2 && dow !== (longDay + 6) % 7) t = 'quality';
+    else if (restsLeft > 0 && (restsLeft >= daysLeft || prev !== 'rest' && sessions >= target - 1)) t = 'rest';
+    else t = 'easy';
+    if (t === 'rest') restsLeft--; else sessions++;
+    if (t === 'quality') qCount++;
+    if (t === 'long') longDone = true;
+    if (isHard(t)) lastHardIdx = i;
+    plan.push({ day: names[dow], ...workout(t, A, { alt: qCount === 2 && t === 'quality', short: t === 'easy' && isHard(plan[i + 1]?.type) }) });
+  }
+  return plan;
+}
+
+function insights(A) {
+  const out = [];
+  const w = A.weeks, thisW = w[7].hours, prev4 = (w[3].hours + w[4].hours + w[5].hours + w[6].hours) / 4;
+  const fitTrend = A.ctl - A.ctlWeekAgo;
+  if (fitTrend > 0.5) out.push(['good', `Fitness is rising (+${fitTrend.toFixed(1)} this week). Keep it steady.`]);
+  else if (fitTrend < -1) out.push(['warn', 'Fitness is dropping. Fine if you\'re resting on purpose; otherwise add an easy session.']);
+  if (prev4 > 0 && w[6].hours > prev4 * 1.3) out.push(['warn', `Last week was ${Math.round((w[6].hours / prev4 - 1) * 100)}% above your 4-week average. Increase volume ~10% per week at most.`]);
+  if (A.hardShare !== null) {
+    const pct = Math.round(A.hardShare * 100);
+    if (pct > 30) out.push(['bad', `${pct}% of your training is hard. Aim for about 80% easy and 20% hard. Slow your easy days down.`]);
+    else if (pct < 5 && A.acts.length > 8) out.push(['warn', 'Almost everything is easy. One quality session a week will make you faster.']);
+    else out.push(['good', `Good balance: ${pct}% of your time is hard.`]);
+  } else out.push(['warn', 'No heart rate data. Wear a HR monitor (or watch) for better coaching.']);
+  if (A.daysSinceLong > 10 && A.cfg.goal !== '5k10k') out.push(['warn', 'No long session in over a week. Long ones build endurance most.']);
+  if (thisW > 0) out.push(['blue', `This week so far: ${thisW.toFixed(1)} h across ${w[7].n} session${w[7].n === 1 ? '' : 's'}.`]);
+  return out;
+}
+
+/* ============ render ============ */
+const TYPE_LABEL = { rest: 'Rest', recovery: 'Recovery', easy: 'Easy', quality: 'Hard', long: 'Long' };
+const fmtDur = s => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; };
+
+function render(A) {
+  const rec = recommend(A);
+  $('todayCard').innerHTML = `
+    <p class="label">Today</p>
+    <span class="pill t-${rec.type}">${TYPE_LABEL[rec.type]}</span>
+    <div class="today-title">${rec.title}</div>
+    <p class="today-detail">${rec.detail}</p>
+    <ul class="why">${rec.why.map(w => `<li>${w}</li>`).join('')}</ul>`;
+
+  const formTxt = A.tsb > 5 ? ['Fresh', 'var(--good)'] : A.tsb > -10 ? ['Balanced', 'var(--blue)'] : A.tsb > -25 ? ['Tired', 'var(--warn)'] : ['Very tired', 'var(--bad)'];
+  const acwrTxt = !A.acwr ? ['—', 'var(--muted)'] : A.acwr > 1.5 ? ['Too fast', 'var(--bad)'] : A.acwr > 1.3 ? ['High', 'var(--warn)'] : A.acwr < 0.8 ? ['Low', 'var(--blue)'] : ['Safe', 'var(--good)'];
+  $('metrics').innerHTML = `
+    <div class="metric"><small>Fitness</small><b>${Math.round(A.ctl)}</b><div class="sub" style="color:${A.ctl >= A.ctlWeekAgo ? 'var(--good)' : 'var(--warn)'}">${A.ctl >= A.ctlWeekAgo ? '▲' : '▼'} ${Math.abs(A.ctl - A.ctlWeekAgo).toFixed(1)} / wk</div></div>
+    <div class="metric"><small>Form</small><b>${Math.round(A.tsb)}</b><div class="sub" style="color:${formTxt[1]}">${formTxt[0]}</div></div>
+    <div class="metric"><small>Load ramp</small><b>${A.acwr ? A.acwr.toFixed(2) : '—'}</b><div class="sub" style="color:${acwrTxt[1]}">${acwrTxt[0]}</div></div>`;
+
+  $('plan').innerHTML = weekPlan(A, rec).map((p, i) => `
+    <div class="plan-row">
+      <div class="plan-day ${i === 0 ? 'today' : ''}">${p.day}</div>
+      <div class="plan-body"><b>${i === 0 ? p.title : p.title}</b><span class="muted">${p.detail}</span></div>
+      <span class="pill t-${p.type}">${TYPE_LABEL[p.type]}</span>
+    </div>`).join('');
+
+  const colors = { good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', blue: 'var(--blue)' };
+  $('insights').innerHTML = insights(A).map(([c, t]) => `<div class="insight"><span class="dot" style="background:${colors[c]}"></span><span>${t}</span></div>`).join('');
+
+  const W = 320, H = 120, max = Math.max(1, ...A.weeks.map(w => w.hours)), bw = W / 8;
+  $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H + 18}" width="100%">${A.weeks.map((w, i) => {
+    const h = (w.hours / max) * H, x = i * bw + 6;
+    return `<rect x="${x}" y="${H - h}" width="${bw - 12}" height="${h}" rx="4" fill="${i === 7 ? 'var(--accent)' : '#3a4554'}"/>
+      <text x="${x + (bw - 12) / 2}" y="${H - h - 4}" text-anchor="middle">${w.hours.toFixed(1)}</text>
+      <text x="${x + (bw - 12) / 2}" y="${H + 14}" text-anchor="middle">${w.start.getDate()}.${w.start.getMonth() + 1}</text>`;
+  }).join('')}</svg>`;
+
+  $('acts').innerHTML = [...A.acts].reverse().slice(0, 10).map(a => `
+    <div class="act"><div><div class="n">${a.name}${a.hard ? ' <span class="pill t-quality" style="font-size:10px">hard</span>' : ''}</div>
+      <div class="m">${new Date(a.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · ${a.type}</div></div>
+      <div class="l">${a.dist ? (a.dist / 1000).toFixed(1) + ' km<br>' : ''}${fmtDur(a.time)}${a.hr ? ' · ♥' + Math.round(a.hr) : ''}</div></div>`).join('') || '<p class="muted">No activities in the last 120 days.</p>';
+}
+
+/* ============ app flow ============ */
+function cfg() {
+  return { goal: S.get('goal', 'fitness'), sport: S.get('sport', 'auto'), maxHr: +S.get('maxHr', 0) || 0, daysPerWeek: +S.get('daysPerWeek', 0) || 0 };
+}
+function show(id) { ['setup', 'settings', 'dash'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+
+async function load(force = false) {
+  show('dash');
+  const demo = S.get('demo');
+  let acts = S.get('acts'), fetchedAt = S.get('fetchedAt', 0);
+  try {
+    if (demo) { acts = demoActivities(); $('status').textContent = 'Demo data. Connect Strava in ⚙ settings.'; }
+    else if (force || !acts || Date.now() - fetchedAt > 15 * 60000) {
+      $('status').textContent = 'Loading from Strava…';
+      acts = await fetchActivities(); S.set('acts', acts); S.set('fetchedAt', Date.now());
+      $('status').textContent = 'Updated just now · ' + acts.length + ' activities';
+    } else $('status').textContent = 'Updated ' + Math.round((Date.now() - fetchedAt) / 60000) + ' min ago · tap ⟳ to refresh';
+  } catch (e) {
+    $('status').innerHTML = `<span class="err">${e.message}</span>`;
+    if (!acts) { if (/Not connected|login failed/.test(e.message)) { show('setup'); $('setupErr').textContent = e.message; } return; }
+  }
+  render(analyze(acts, cfg()));
+}
+
+async function handleOAuthReturn() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('code') && !p.has('error')) return false;
+  history.replaceState(null, '', redirectUri);
+  if (p.get('error')) { show('setup'); $('setupErr').textContent = 'Strava access was denied.'; return true; }
+  if (!(p.get('scope') || '').includes('activity:read')) { show('setup'); $('setupErr').textContent = 'Please allow access to your activities.'; return true; }
+  try { await tokenRequest({ code: p.get('code'), grant_type: 'authorization_code' }); S.del('demo'); await load(true); }
+  catch (e) { show('setup'); $('setupErr').textContent = e.message; }
+  return true;
+}
+
+$('cbDomain').textContent = location.hostname || 'localhost';
+$('clientId').value = S.get('clientId', '');
+$('clientSecret').value = S.get('clientSecret', '');
+$('connectBtn').onclick = () => {
+  const id = $('clientId').value.trim(), sec = $('clientSecret').value.trim();
+  if (!id || !sec) { $('setupErr').textContent = 'Enter both Client ID and Client Secret.'; return; }
+  S.set('clientId', id); S.set('clientSecret', sec);
+  location.href = 'https://www.strava.com/oauth/mobile/authorize?' + new URLSearchParams({
+    client_id: id, redirect_uri: redirectUri, response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all'
+  });
+};
+$('demoBtn').onclick = () => { S.set('demo', true); load(); };
+$('refreshBtn').onclick = () => load(true);
+$('settingsBtn').onclick = () => {
+  if (!$('settings').classList.contains('hidden')) return load();
+  $('goal').value = S.get('goal', 'fitness'); $('sport').value = S.get('sport', 'auto');
+  $('maxHr').value = S.get('maxHr', '') || ''; $('daysPerWeek').value = S.get('daysPerWeek', '') || '';
+  $('logoutBtn').textContent = S.get('token') ? 'Disconnect Strava' : 'Connect Strava';
+  show('settings');
+};
+$('saveSettings').onclick = () => {
+  S.set('goal', $('goal').value); S.set('sport', $('sport').value);
+  S.set('maxHr', $('maxHr').value.trim()); S.set('daysPerWeek', $('daysPerWeek').value.trim());
+  load();
+};
+$('logoutBtn').onclick = () => { ['token', 'acts', 'fetchedAt', 'demo'].forEach(S.del); show('setup'); };
+
+(async () => {
+  if (await handleOAuthReturn()) return;
+  if (S.get('token') || S.get('demo')) load(); else show('setup');
+})();
+</script>
+</body>
+</html>
