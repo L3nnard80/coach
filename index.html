@@ -35,6 +35,10 @@
   .t-easy { background: #223528; color: #7fdca6; } .t-quality { background: #3d2a1a; color: #ffad6b; }
   .t-long { background: #2f2741; color: #c2a6ff; }
   .t-race { background: var(--accent); color: #fff; }
+  .t-strength { background: #2e3328; color: #c9e07a; }
+  .plan-body .muted { display: block; }
+  .plan-body .muted b { display: inline; font-size: inherit; color: var(--text); }
+  .alt .plan-body > .muted:first-child { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); }
   ul.why { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
   ul.why li { margin: 3px 0; }
   .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -390,6 +394,9 @@ const TRI = {
   full: { run: 150, ride: 300, swim: 3800, brick: 30, runGoal: 'marathon' }
 };
 const REST = { type: 'rest', title: 'Rest day', detail: 'No training. A 10 min walk or light stretching is fine.' };
+const SWIM_Q = ['10 × 100 m hard, 20 s rest', '5 × 200 m at race pace, 30 s rest', '3 × 400 m strong, 45 s rest', '20 × 50 m fast, 15 s rest',
+  'Pyramid: 100-200-300-200-100 m strong, 30 s rest', '8 × 50 m sprint + 4 × 200 m pull buoy steady', '4 × (4 × 50 m fast, 10 s rest), 1 min between sets',
+  '1000 m broken: 10 × 100 m at race pace, 10 s rest'];
 const fmtSwim = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
 
 function swimWorkout(type, A, opts) {
@@ -408,7 +415,7 @@ function swimWorkout(type, A, opts) {
     }
     case 'quality': {
       const main = opts.openers ? '6 × 100 m at race pace, 30 s rest'
-        : ['10 × 100 m hard, 20 s rest', '5 × 200 m at race pace, 30 s rest', '3 × 400 m strong, 45 s rest', '20 × 50 m fast, 15 s rest'][wk % 4];
+        : SWIM_Q[wk % SWIM_Q.length];
       return { ...o, title: 'Swim intervals', detail: `Warm up 400 m easy → <b>${main}</b> → cool down 200 m.${pace}` };
     }
     case 'long': {
@@ -444,12 +451,18 @@ function workout(type, A, opts = {}) {
     case 'quality': {
       const wk = Math.floor(Date.now() / (7 * DAY)) + (opts.alt ? 1 : 0);
       const runSessions = {
-        '5k10k': ['6 × 3 min hard / 2 min jog', '10 × 400 m fast / 200 m jog', '3 × 8 min tempo / 2 min jog'],
-        half: ['3 × 10 min tempo / 2 min jog', '5 × 4 min hard / 2 min jog', '20 min continuous tempo'],
-        marathon: ['2 × 15 min at threshold / 3 min jog', '30 min at goal marathon effort', '5 × 5 min hard / 2 min jog'],
-        fitness: ['8 × 1 min fast / 1 min easy', '3 × 8 min tempo / 2 min easy', '8 × 45 s hill sprints, walk down']
+        '5k10k': ['6 × 3 min hard / 2 min jog', '10 × 400 m fast / 200 m jog', '3 × 8 min tempo / 2 min jog', '8 × 90 s uphill hard, jog down',
+          'Pyramid: 1-2-3-4-3-2-1 min hard / half as long jog', '5 × 1 km at 10K effort / 90 s jog', '20 min fartlek: 1 min fast / 1 min easy'],
+        half: ['3 × 10 min tempo / 2 min jog', '5 × 4 min hard / 2 min jog', '20 min continuous tempo', '4 × 2 km at half-marathon effort / 2 min jog',
+          'Progression: 30 min easy → last 15 min steadily faster', '6 × 3 min hard / 90 s jog'],
+        marathon: ['2 × 15 min at threshold / 3 min jog', '30 min at goal marathon effort', '5 × 5 min hard / 2 min jog', '3 × 3 km at marathon effort / 2 min jog',
+          'Progression: 45 min easy → last 20 min at marathon effort', '6 × 1 km at threshold / 90 s jog'],
+        fitness: ['8 × 1 min fast / 1 min easy', '3 × 8 min tempo / 2 min easy', '8 × 45 s hill sprints, walk down', '20 min fartlek: speed up to each lamppost, then recover',
+          'Pyramid: 1-2-3-2-1 min hard / 1 min easy', '6 × 2 min hard / 2 min easy']
       };
-      const rideSessions = ['4 × 8 min threshold / 4 min easy', '5 × 4 min hard / 4 min easy', '3 × 12 min sweet spot / 5 min easy'];
+      const rideSessions = ['4 × 8 min threshold / 4 min easy', '5 × 4 min hard / 4 min easy', '3 × 12 min sweet spot / 5 min easy',
+        '2 × 20 min at race effort / 5 min easy', '10 × 1 min very hard / 1 min easy', '6 × 3 min hill climbs, seated, easy back down',
+        '3 × (5 × 30 s sprint / 30 s easy), 5 min between sets', '40 min tempo with 5 × 20 s high-cadence bursts'];
       const list = run ? (runSessions[g] || runSessions.fitness) : rideSessions;
       const main = opts.openers ? '4 × 2 min at race effort / 2 min easy' : list[wk % list.length];
       const hard = /tempo|threshold|sweet|marathon effort|race effort/.test(main) ? Z.tempo : Z.hard;
@@ -618,9 +631,53 @@ function insights(A) {
   return out;
 }
 
+/* ============ alternatives ============ */
+const STRENGTH = [
+  { title: 'Strength: legs & core', detail: '30 min, 3 rounds: 12 squats · 10 lunges each leg · 15 glute bridges · 12 calf raises on one leg · 40 s plank · 30 s side plank each side. 1 min rest between rounds.' },
+  { title: 'Strength: full body', detail: '30 min, 3 rounds: 10 push-ups · 10 single-leg deadlifts each leg · 12 step-ups each leg · 15 band pull-aparts or rows · 10 dead bugs each side · 20 mountain climbers.' },
+  { title: 'Strength: injury prevention', detail: '25 min, 2–3 rounds: 15 clamshells each side · 12 monster walks each way · 15 single-leg calf raises · 10 Copenhagen planks (knees) each side · 10 bird dogs each side.' }
+];
+const MOBILITY = { type: 'recovery', sport: 'mobility', title: 'Mobility & stretching', detail: '20 min: hip flexor stretch · pigeon pose · calf stretch against a wall · thoracic rotations · cat-cow · 5 min foam rolling on legs. Hold each stretch 45 s, breathe slowly.' };
+const WALK = { type: 'recovery', sport: 'walk', title: 'Easy walk', detail: '30–45 min relaxed walk outside. Gets the blood flowing without adding fatigue.' };
+
+function strength(A) {
+  const s = STRENGTH[Math.floor(Date.now() / DAY) % STRENGTH.length];
+  return { type: 'strength', sport: 'strength', ...s };
+}
+
+function alternatives(A, rec) {
+  if (rec.type === 'race' || rec.done) return [];
+  const sports = A.cfg.goal === 'tri' ? ['swim', 'ride', 'run'] : [A.sport, A.sport === 'run' ? 'ride' : 'run', 'swim'];
+  const sp = rec.sport && sports.includes(rec.sport) ? rec.sport : (A.sport === 'tri' ? 'run' : A.sport);
+  const out = [];
+  if (rec.type === 'rest' || rec.type === 'recovery') {
+    if (rec.cap !== 'rest') out.push({ label: 'Low-impact', ...workout('recovery', A, { sport: 'swim' }) });
+    out.push({ label: 'Stretch it out', ...MOBILITY }, { label: 'Get outside', ...WALK });
+    if (rec.type === 'recovery') out.push({ label: 'Rest instead', ...REST });
+    return out;
+  }
+  // same effort, different sport
+  sports.filter(x => x !== sp).slice(0, 2).forEach(x =>
+    out.push({ label: 'Other sport', ...workout(rec.type, A, { sport: x }) }));
+  // short on time
+  if (rec.type === 'quality') out.push({ label: 'Short on time', type: 'quality', sport: sp, title: 'Express intervals (30 min)',
+    detail: sp === 'swim' ? 'Warm up 200 m → <b>8 × 50 m fast, 15 s rest</b> → 4 × 100 m steady → 100 m easy.'
+      : `Warm up 8 min → <b>6 × 1 min hard / 1 min easy</b> (${zones(A).hard}) → cool down 8 min.` });
+  else out.push({ label: 'Short on time', ...workout('easy', A, { sport: sp, scale: 0.6 }) });
+  // indoors
+  if (sp === 'run' || sp === 'ride') {
+    const w = workout(rec.type, A, { sport: sp });
+    out.push({ label: 'Indoors', ...w, title: (sp === 'run' ? 'Treadmill: ' : 'Indoor trainer: ') + w.title.toLowerCase(),
+      detail: w.detail + (sp === 'run' ? ' Set the treadmill to 1% incline.' : ' Use a fan and drink more than usual. Indoor feels harder.') });
+  }
+  out.push({ label: 'Gym day', ...strength(A) });
+  if (rec.type !== 'easy') out.push({ label: 'Take it easy', ...workout('easy', A, { sport: sp }) });
+  return out;
+}
+
 /* ============ render ============ */
-const TYPE_LABEL = { rest: 'Rest', recovery: 'Recovery', easy: 'Easy', quality: 'Hard', long: 'Long', race: 'Race' };
-const ICON = { swim: '🏊 ', ride: '🚴 ', run: '🏃 ' };
+const TYPE_LABEL = { rest: 'Rest', recovery: 'Recovery', easy: 'Easy', quality: 'Hard', long: 'Long', race: 'Race', strength: 'Strength' };
+const ICON = { swim: '🏊 ', ride: '🚴 ', run: '🏃 ', strength: '💪 ', mobility: '🧘 ', walk: '🚶 ' };
 const TRI_NAME = { sprint: 'Sprint triathlon', olympic: 'Olympic triathlon', half: 'Half-distance triathlon', full: 'Full-distance triathlon' };
 const fmtDur = s => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min'; };
 
@@ -629,12 +686,30 @@ function render(A) {
   const rules = recommend(A);
   const rec = tri ? triToday(A, rules) : rules;
   const raceLine = tri ? `<p class="muted" style="margin:0 0 8px">🏁 ${TRI_NAME[A.cfg.triDist]}${A.race ? ` in <b>${A.race.days} day${A.race.days === 1 ? '' : 's'}</b> · ${PHASE_NAME[phaseFor(A.race.days)]}` : ' · set your race date in ⚙ for a phased plan'}</p>` : '';
+  if (A.doneToday.length) rec.done = true;
+  const alts = alternatives(A, rec);
+  const todayKey = dayKey(A.today);
+  const swap = S.get('swap');
+  const picked = swap && swap.date === todayKey ? alts[swap.idx] : null;
+  const show = picked || rec;
   $('todayCard').innerHTML = `
-    ${raceLine}<p class="label">Today</p>
-    <span class="pill t-${rec.type}">${TYPE_LABEL[rec.type]}</span>
-    <div class="today-title">${ICON[rec.sport] || ''}${rec.title}</div>
-    <p class="today-detail">${rec.detail}</p>
-    <ul class="why">${rec.why.map(w => `<li>${w}</li>`).join('')}</ul>`;
+    ${raceLine}<p class="label">Today${picked ? ' · your pick' : ''}</p>
+    <span class="pill t-${show.type}">${TYPE_LABEL[show.type]}</span>
+    <div class="today-title">${ICON[show.sport] || ''}${show.title}</div>
+    <p class="today-detail">${show.detail}</p>
+    ${picked ? `<p class="muted">Coach suggested: ${ICON[rec.sport] || ''}${rec.title}. <a href="#" id="unswap">Switch back</a></p>`
+      : `<ul class="why">${rec.why.map(w => `<li>${w}</li>`).join('')}</ul>`}
+    ${alts.length ? `<button class="btn btn-ghost" id="altToggle">Other options ▾</button>
+    <div id="altList" class="hidden">${alts.map((a, i) => `
+      <div class="plan-row alt" data-i="${i}" style="cursor:pointer">
+        <div class="plan-body"><span class="muted">${a.label}</span><b>${ICON[a.sport] || ''}${a.title}</b><span class="muted">${a.detail}</span></div>
+        <span class="pill t-${a.type}">${swap && swap.date === todayKey && swap.idx === i ? '✓' : TYPE_LABEL[a.type]}</span>
+      </div>`).join('')}</div>` : ''}`;
+  if (alts.length) {
+    $('altToggle').onclick = () => { $('altList').classList.toggle('hidden'); $('altToggle').textContent = $('altList').classList.contains('hidden') ? 'Other options ▾' : 'Hide options ▴'; };
+    document.querySelectorAll('.alt').forEach(el => el.onclick = () => { S.set('swap', { date: todayKey, idx: +el.dataset.i }); render(A); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
+  if (picked) $('unswap').onclick = e => { e.preventDefault(); S.del('swap'); render(A); };
 
   const formTxt = A.tsb > 5 ? ['Fresh', 'var(--good)'] : A.tsb > -10 ? ['Balanced', 'var(--blue)'] : A.tsb > -25 ? ['Tired', 'var(--warn)'] : ['Very tired', 'var(--bad)'];
   const acwrTxt = !A.acwr ? ['—', 'var(--muted)'] : A.acwr > 1.5 ? ['Too fast', 'var(--bad)'] : A.acwr > 1.3 ? ['High', 'var(--warn)'] : A.acwr < 0.8 ? ['Low', 'var(--blue)'] : ['Safe', 'var(--good)'];
@@ -643,7 +718,7 @@ function render(A) {
     <div class="metric"><small>Form</small><b>${Math.round(A.tsb)}</b><div class="sub" style="color:${formTxt[1]}">${formTxt[0]}</div></div>
     <div class="metric"><small>Load ramp</small><b>${A.acwr ? A.acwr.toFixed(2) : '—'}</b><div class="sub" style="color:${acwrTxt[1]}">${acwrTxt[0]}</div></div>`;
 
-  const plan = tri ? [rec, ...[1, 2, 3, 4, 5, 6].map(i => ({ day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.now() + i * DAY).getDay()], ...triDay(A, i) }))] : weekPlan(A, rec);
+  const plan = tri ? [{ ...show }, ...[1, 2, 3, 4, 5, 6].map(i => ({ day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.now() + i * DAY).getDay()], ...triDay(A, i) }))] : [{ ...show }, ...weekPlan(A, rec).slice(1)];
   plan[0].day = 'Today';
   $('plan').innerHTML = plan.map((p, i) => `
     <div class="plan-row">
