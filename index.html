@@ -94,6 +94,27 @@
       <button class="btn btn-primary" id="connectBtn">Connect with Strava</button>
       <button class="btn btn-ghost" id="demoBtn">Try with demo data</button>
       <p class="err" id="setupErr"></p>
+      <div id="pasteBox">
+        <label class="f">Got a code from Strava? Paste it here</label>
+        <input id="pasteCode" autocomplete="off" placeholder="Strava code">
+        <button class="btn btn-ghost" id="pasteBtn">Finish connecting</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- CODE HANDOFF (landed in a browser without the keys, e.g. Strava's in-app browser) -->
+  <section id="codeScreen" class="hidden">
+    <div class="card">
+      <h2>Almost done</h2>
+      <p>Strava approved access, but this page opened in a different browser than the one where you entered your keys.</p>
+      <ol class="steps">
+        <li>Tap <b>Copy code</b>.</li>
+        <li>Go back to the Coach app (home screen icon or Safari).</li>
+        <li>Paste it into <b>"Got a code from Strava?"</b> and tap <b>Finish connecting</b>.</li>
+      </ol>
+      <input id="handoffCode" readonly>
+      <button class="btn btn-primary" id="copyCodeBtn">Copy code</button>
+      <p class="muted">The code works only once and expires after a few minutes.</p>
     </div>
   </section>
 
@@ -166,7 +187,10 @@ const redirectUri = location.origin + location.pathname;
 async function tokenRequest(params) {
   const body = new URLSearchParams({ client_id: S.get('clientId'), client_secret: S.get('clientSecret'), ...params });
   const r = await fetch('https://www.strava.com/oauth/token', { method: 'POST', body });
-  if (!r.ok) throw new Error('Strava login failed (' + r.status + '). Check Client ID / Secret.');
+  if (!r.ok) {
+    let msg = ''; try { const j = await r.json(); msg = (j.errors || []).map(e => e.field + ' ' + e.code).join(', ') || j.message || ''; } catch {}
+    throw new Error('Strava login failed (' + r.status + (msg ? ': ' + msg : '') + '). Check Client ID / Secret, or connect again (codes expire quickly).');
+  }
   const t = await r.json();
   S.set('token', { access: t.access_token, refresh: t.refresh_token, expires: t.expires_at });
   return t.access_token;
@@ -504,7 +528,7 @@ function render(A) {
 function cfg() {
   return { goal: S.get('goal', 'fitness'), sport: S.get('sport', 'auto'), maxHr: +S.get('maxHr', 0) || 0, daysPerWeek: +S.get('daysPerWeek', 0) || 0 };
 }
-function show(id) { ['setup', 'settings', 'dash'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function show(id) { ['setup', 'settings', 'dash', 'codeScreen'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 
 async function load(force = false) {
   show('dash');
@@ -529,11 +553,33 @@ async function handleOAuthReturn() {
   if (!p.has('code') && !p.has('error')) return false;
   history.replaceState(null, '', redirectUri);
   if (p.get('error')) { show('setup'); $('setupErr').textContent = 'Strava access was denied.'; return true; }
-  if (!(p.get('scope') || '').includes('activity:read')) { show('setup'); $('setupErr').textContent = 'Please allow access to your activities.'; return true; }
-  try { await tokenRequest({ code: p.get('code'), grant_type: 'authorization_code' }); S.del('demo'); await load(true); }
-  catch (e) { show('setup'); $('setupErr').textContent = e.message; }
+  if (!(p.get('scope') || '').includes('activity:read')) { show('setup'); $('setupErr').textContent = 'Please allow access to your activities (keep the activities box ticked).'; return true; }
+  if (!S.get('clientId') || !S.get('clientSecret')) {
+    // Keys live in another browser's storage: hand the code over manually.
+    $('handoffCode').value = p.get('code'); show('codeScreen'); return true;
+  }
+  await exchangeCode(p.get('code'));
   return true;
 }
+async function exchangeCode(code) {
+  try { await tokenRequest({ code, grant_type: 'authorization_code' }); S.del('demo'); await load(true); }
+  catch (e) { show('setup'); $('setupErr').textContent = e.message; }
+}
+$('copyCodeBtn').onclick = async () => {
+  const el = $('handoffCode');
+  try { await navigator.clipboard.writeText(el.value); } catch { el.select(); document.execCommand('copy'); }
+  $('copyCodeBtn').textContent = 'Copied ✓';
+};
+$('pasteBtn').onclick = () => {
+  let code = $('pasteCode').value.trim();
+  const m = code.match(/code=([^&\s]+)/); if (m) code = m[1]; // accept a pasted URL too
+  const id = $('clientId').value.trim(), sec = $('clientSecret').value.trim();
+  if (!id || !sec) { $('setupErr').textContent = 'Enter Client ID and Client Secret first.'; return; }
+  if (!code) { $('setupErr').textContent = 'Paste the code first.'; return; }
+  S.set('clientId', id); S.set('clientSecret', sec);
+  $('setupErr').textContent = 'Connecting…';
+  exchangeCode(code);
+};
 
 $('cbDomain').textContent = location.hostname || 'localhost';
 $('clientId').value = S.get('clientId', '');
